@@ -145,6 +145,35 @@ test('pre-set vars survive after dispatch path vars are applied', function () {
     expect($vars['id'])->toBe('42');
 });
 
+test('constructor defaults preserve structured middleware configuration', function () {
+    $vars = [
+        'rate_limit' => [
+            'capacity' => 10,
+            'refillPeriodSeconds' => 60,
+        ],
+    ];
+    $route = new Route('GET', '/items/{id:number}', static function () {}, null, $vars);
+
+    $route->setPathVars(['id' => '42']);
+
+    expect($route->getVars())->toBe($vars + ['id' => '42']);
+});
+
+test('structured default vars survive after dispatch path vars are applied', function () {
+    $route = new Route('GET', '/items/{id:number}', static function () {});
+    $rateLimit = [
+        'capacity' => 10,
+        'refillPeriodSeconds' => 60,
+    ];
+    $route->setVars(['rate_limit' => $rateLimit]);
+    $route->setPathVars(['id' => '42']);
+
+    expect($route->getVars())->toBe([
+        'rate_limit' => $rateLimit,
+        'id' => '42',
+    ]);
+});
+
 test('path vars take precedence over default vars when keys conflict', function () {
     $route = new Route('GET', '/users/{id}', static function () {});
     $route->setVars(['id' => 'default']);

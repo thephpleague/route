@@ -29,7 +29,7 @@ class Route implements
     /** @var callable|array<int, mixed>|string */
     protected mixed $handler;
 
-    /** @var array<string> */
+    /** @var array<string, mixed> */
     protected array $defaultVars = [];
 
     /** @var array<string, string> */
@@ -38,7 +38,7 @@ class Route implements
     /**
      * @param array<string>|string $method
      * @param callable|array<string>|string|RequestHandlerInterface $handler
-     * @param array<string> $vars
+     * @param array<string, mixed> $vars
      */
     public function __construct(
         protected array|string $method,
@@ -105,7 +105,7 @@ class Route implements
         return preg_replace(array_keys($toReplace), array_values($toReplace), $this->path);
     }
 
-    /** @return array<string, string> */
+    /** @return array<string, mixed> */
     public function getVars(): array
     {
         return array_merge($this->defaultVars, $this->pathVars);
@@ -140,7 +140,7 @@ class Route implements
         return $this;
     }
 
-    /** @param array<string> $vars */
+    /** @param array<string, mixed> $vars */
     public function setVars(array $vars): self
     {
         $this->assertNotFrozen();
