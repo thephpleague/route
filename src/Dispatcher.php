@@ -50,11 +50,15 @@ class Dispatcher implements
         $match = $this->fastRouteDispatcher->dispatch($method, $uri);
 
         if ($match[0] === FastRouteDispatcher::FOUND) {
-            $route = $this->ensureHandlerIsRoute($match[1], $method, $uri)->setPathVars($match[2]);
+            $routes = $this->ensureHandlerIsRoutes($match[1], $method, $uri);
 
-            return $this->isExtraConditionMatch($route, $request)
-                ? MatchResult::found($route)
-                : MatchResult::conditionNotMet($route);
+            foreach ($routes as $route) {
+                if ($this->isExtraConditionMatch($route, $request)) {
+                    return MatchResult::found($route->setPathVars($match[2]));
+                }
+            }
+
+            return MatchResult::conditionNotMet($routes[0]->setPathVars($match[2]));
         }
 
         return match ($match[0]) {
@@ -91,17 +95,36 @@ class Dispatcher implements
         return $middleware->process($request, $this);
     }
 
-    protected function ensureHandlerIsRoute(mixed $matchingHandler, string $httpMethod, string $uri): Route
+    /**
+     * The handler is the list of route indexes sharing the matched method
+     * and pattern; a single index (or a Route) is accepted for data cached
+     * by older versions.
+     *
+     * @return Route[]
+     */
+    protected function ensureHandlerIsRoutes(mixed $matchingHandler, string $httpMethod, string $uri): array
     {
         if ($matchingHandler instanceof Route) {
-            return $matchingHandler;
+            return [$matchingHandler];
         }
 
-        if (is_int($matchingHandler) && isset($this->routeMap[$matchingHandler])) {
-            return $this->routeMap[$matchingHandler];
+        if (is_int($matchingHandler)) {
+            $matchingHandler = [$matchingHandler];
         }
 
-        return new Route($httpMethod, $uri, $matchingHandler);
+        if (is_array($matchingHandler)) {
+            $routes = [];
+            foreach ($matchingHandler as $index) {
+                if (is_int($index) && isset($this->routeMap[$index])) {
+                    $routes[] = $this->routeMap[$index];
+                }
+            }
+            if ($routes !== []) {
+                return $routes;
+            }
+        }
+
+        return [new Route($httpMethod, $uri, $matchingHandler)];
     }
 
     protected function requestWithRouteAttributes(ServerRequestInterface $request, Route $route): ServerRequestInterface

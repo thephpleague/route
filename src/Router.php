@@ -60,6 +60,9 @@ class Router implements
     /** @var array<int, Route> */
     protected array $routeMap = [];
 
+    /** @var array<string, array{method: string, path: string, indexes: int[]}> */
+    protected array $pendingRouteRegistrations = [];
+
     public function __construct(protected ?RouteCollector $routeCollector = null)
     {
         $this->routeCollector = $this->routeCollector ?? new RouteCollector(
@@ -285,7 +288,7 @@ class Router implements
             }
 
             $this->routeMap[$index] = $route;
-            $this->routeCollector->addRoute($route->getMethod(), $this->parseRoutePath($route->getPath()), $index);
+            $this->registerRoute($route->getMethod(), $this->parseRoutePath($route->getPath()), $index);
             $index++;
 
             if (!($this->getStrategy() instanceof OptionsHandlerInterface)) {
@@ -313,6 +316,7 @@ class Router implements
         }
 
         $this->buildOptionsRoutes($options, $index);
+        $this->flushRouteRegistrations();
 
         foreach ($this->routeMap as $route) {
             $route->freeze();
@@ -358,9 +362,43 @@ class Router implements
             }
 
             $this->routeMap[$index] = $route;
-            $this->routeCollector->addRoute($route->getMethod(), $this->parseRoutePath($route->getPath()), $index);
+            $this->registerRoute($route->getMethod(), $this->parseRoutePath($route->getPath()), $index);
             $index++;
         }
+    }
+
+    /**
+     * FastRoute holds a single handler per method and pattern, so routes
+     * sharing a method and path (differing only by host, scheme or port)
+     * are registered once, with the indexes of all of them as the handler.
+     *
+     * @param array<string>|string $method
+     */
+    protected function registerRoute(array|string $method, string $path, int $index): void
+    {
+        foreach ((array) $method as $singleMethod) {
+            $key = $singleMethod . "\0" . $path;
+            if (!isset($this->pendingRouteRegistrations[$key])) {
+                $this->pendingRouteRegistrations[$key] = [
+                    'method' => $singleMethod,
+                    'path' => $path,
+                    'indexes' => [],
+                ];
+            }
+            $this->pendingRouteRegistrations[$key]['indexes'][] = $index;
+        }
+    }
+
+    protected function flushRouteRegistrations(): void
+    {
+        foreach ($this->pendingRouteRegistrations as $registration) {
+            $this->routeCollector->addRoute(
+                $registration['method'],
+                $registration['path'],
+                $registration['indexes'],
+            );
+        }
+        $this->pendingRouteRegistrations = [];
     }
 
     /** @return array<mixed> */
