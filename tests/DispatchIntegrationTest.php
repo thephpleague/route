@@ -579,3 +579,24 @@ test('dispatched route is added as a request attribute', function () {
 
     $router->dispatch($request);
 });
+
+test('routes with the same method and path on different hosts both match', function () {
+    $router = new Router();
+    $router->get('/', static function () {})->setHost('api.example.com');
+    $router->get('/', static function () {})->setHost('admin.example.com');
+    $router->get('/other', static function () {});
+
+    $api = $router->match(new ServerRequest([], [], 'http://api.example.com/', 'GET'));
+    expect($api->getStatus())->toBe(\League\Route\MatchStatus::Found)
+        ->and($api->getRoute()?->getHost())->toBe('api.example.com');
+
+    $admin = $router->match(new ServerRequest([], [], 'http://admin.example.com/', 'GET'));
+    expect($admin->getStatus())->toBe(\League\Route\MatchStatus::Found)
+        ->and($admin->getRoute()?->getHost())->toBe('admin.example.com');
+
+    $other = $router->match(new ServerRequest([], [], 'http://example.com/other', 'GET'));
+    expect($other->getStatus())->toBe(\League\Route\MatchStatus::Found);
+
+    $none = $router->match(new ServerRequest([], [], 'http://example.com/', 'GET'));
+    expect($none->getStatus())->toBe(\League\Route\MatchStatus::ConditionNotMet);
+});
